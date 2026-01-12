@@ -1,0 +1,29 @@
+# 视频字幕提取与关键帧截取工具依赖
+# Python 3.8+
+
+# ===== 核心依赖 =====
+# 图像处理
+Pillow>=10.0.0
+
+# ===== OCR 字幕识别（可选）=====
+# 如果需要使用 OCR 识别硬编码字幕
+# pytesseract>=0.3.10
+# 注意：还需要安装 tesseract: brew install tesseract
+
+# ===== Whisper 语音识别（推荐）=====
+# 如果需要从音频生成字幕（比OCR准确得多）
+# openai-whisper>=20230314
+# 注意：首次运行会自动下载模型文件（几百MB）
+
+# ===== 改进的 OCR（可选）=====
+# EasyOCR - 比 Tesseract 准确率更高
+# easyocr>=1.7.0
+
+# PaddleOCR - 中文识别效果最好
+# paddlepaddle>=2.5.0
+# paddleocr>=2.7.0
+
+# ===== 系统依赖 =====
+# ffmpeg 和 ffprobe 必须安装在系统中
+# Mac: brew install ffmpeg
+# Ubuntu: sudo apt install ffmpeg
