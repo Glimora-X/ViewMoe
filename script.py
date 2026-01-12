@@ -705,6 +705,133 @@ class FrameExtractor:
         return '\n'.join(lines)
 
 
+def find_video_srt_pairs(directory):
+    """
+    在目录中查找匹配的视频和字幕文件对
+    
+    Args:
+        directory: 要搜索的目录路径
+        
+    Returns:
+        list of tuples: [(video_path, srt_path), ...]
+    """
+    dir_path = Path(directory)
+    if not dir_path.exists() or not dir_path.is_dir():
+        return []
+    
+    # 查找所有视频和字幕文件
+    video_files = list(dir_path.glob('*.mp4')) + list(dir_path.glob('*.MP4'))
+    srt_files = list(dir_path.glob('*.srt')) + list(dir_path.glob('*.SRT'))
+    
+    pairs = []
+    
+    # 尝试匹配同名的视频和字幕
+    for video in video_files:
+        video_stem = video.stem
+        # 查找同名的srt文件
+        matching_srt = None
+        for srt in srt_files:
+            if srt.stem == video_stem:
+                matching_srt = srt
+                break
+        
+        if matching_srt:
+            pairs.append((str(video), str(matching_srt)))
+        elif len(srt_files) == 1 and len(video_files) == 1:
+            # 如果目录只有一个视频和一个字幕，直接配对
+            pairs.append((str(video), str(srt_files[0])))
+    
+    return pairs
+
+
+def process_batch(args):
+    """
+    批量处理多个视频目录
+    
+    Args:
+        args: 命令行参数
+    """
+    print("🚀 开始批量处理...\n")
+    
+    output_base = Path(args.output)
+    output_base.mkdir(exist_ok=True)
+    
+    total_processed = 0
+    total_failed = 0
+    
+    for video_dir in args.video:
+        dir_path = Path(video_dir)
+        
+        if not dir_path.exists():
+            print(f"⚠️  目录不存在，跳过: {video_dir}")
+            total_failed += 1
+            continue
+        
+        if not dir_path.is_dir():
+            print(f"⚠️  不是目录，跳过: {video_dir}")
+            total_failed += 1
+            continue
+        
+        # 获取目录名作为输出子目录名
+        dir_name = dir_path.name
+        
+        # 查找视频和字幕对
+        pairs = find_video_srt_pairs(video_dir)
+        
+        if not pairs:
+            print(f"⚠️  未找到匹配的视频/字幕对: {video_dir}")
+            total_failed += 1
+            continue
+        
+        print(f"\n{'='*50}")
+        print(f"📁 处理目录: {video_dir}")
+        print(f"   找到 {len(pairs)} 个视频/字幕对")
+        
+        for video_path, srt_path in pairs:
+            video_name = Path(video_path).stem
+            
+            # 创建输出目录：output_base/dir_name/
+            output_dir = output_base / dir_name
+            output_dir.mkdir(exist_ok=True)
+            
+            print(f"\n   📽️  处理: {Path(video_path).name}")
+            print(f"      字幕: {Path(srt_path).name}")
+            print(f"      输出: {output_dir}/")
+            
+            try:
+                frame_ext = FrameExtractor(video_path, srt_path)
+                frame_ext.extract_frames(
+                    output_dir=str(output_dir),
+                    quality=args.quality,
+                    add_subtitle=args.add_subtitle,
+                    font_size=args.font_size,
+                    font_color=args.font_color,
+                    position=args.position,
+                    bg_color=args.bg_color,
+                    bg_opacity=args.bg_opacity,
+                    font_path=args.font_path,
+                    stroke_width=args.stroke_width,
+                    font_style=args.font_style,
+                    shadow=args.shadow,
+                    layout=args.layout,
+                    text_area_height=args.text_area_height,
+                    text_bg_color=args.text_bg_color,
+                    corner_radius=args.corner_radius,
+                    image_padding=args.image_padding
+                )
+                total_processed += 1
+            except Exception as e:
+                print(f"   ❌ 处理失败: {e}")
+                total_failed += 1
+    
+    print(f"\n{'='*50}")
+    print(f"✅ 批量处理完成！")
+    print(f"   成功: {total_processed} 个")
+    if total_failed > 0:
+        print(f"   失败: {total_failed} 个")
+    print(f"   输出目录: {output_base}/")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='从动画片中提取字幕并截取对应关键帧',
@@ -749,25 +876,16 @@ def main():
   python3 script.py frames video.mp4 -s subtitle.srt -o frames/ \\
       --add-subtitle --layout vertical --text-area-height 200 \\
       --text-bg-color darkgray --font-color yellow
-      
- python3 script.py frames video/007.mp4 -s video/007.srt -o framesMona-HFSharp/ \
-    --add-subtitle \
-    --layout vertical \
-   --font-path fonts/Mona-SemiBold.ttf \
-    --font-style zcklti \
-    --font-color black \
-    --text-bg-color lightgray \
-    --corner-radius 20 \
-    --image-padding 20 \
-    --text-area-height 200 \
-    --stroke-width 0 \
-    --no-shadow
+  
+  # 11. 批量处理多个视频目录
+  python3 script.py batch video1/ video2/ video3/ -o output/
+  # 每个目录下需要有 *.mp4 和 *.srt 文件，输出到 output/video1/ output/video2/ 等
         """
     )
     
-    parser.add_argument('action', choices=['check', 'extract', 'ocr', 'frames', 'auto'],
-                       help='操作类型')
-    parser.add_argument('video', help='视频文件路径')
+    parser.add_argument('action', choices=['check', 'extract', 'ocr', 'frames', 'auto', 'batch'],
+                       help='操作类型: check/extract/ocr/frames/auto 处理单个视频, batch 批量处理多个目录')
+    parser.add_argument('video', nargs='+', help='视频文件路径，或批量模式下的视频目录列表')
     parser.add_argument('-s', '--subtitle', help='字幕文件路径')
     parser.add_argument('-o', '--output', default='subtitle.srt', 
                        help='输出文件/目录')
@@ -813,11 +931,19 @@ def main():
     
     args = parser.parse_args()
     
-    if not os.path.exists(args.video):
-        print(f"❌ 视频文件不存在: {args.video}")
+    # 批量处理模式
+    if args.action == 'batch':
+        process_batch(args)
         return
     
-    extractor = SubtitleExtractor(args.video)
+    # 单文件模式，使用第一个路径
+    video_path = args.video[0]
+    
+    if not os.path.exists(video_path):
+        print(f"❌ 视频文件不存在: {video_path}")
+        return
+    
+    extractor = SubtitleExtractor(video_path)
     
     if args.action == 'check':
         print("🔍 检查视频字幕轨道...")
@@ -828,14 +954,14 @@ def main():
                 print(f"  [{i}] 语言: {stream['language']}, "
                       f"编码: {stream['codec']}")
             print("\n💡 使用以下命令提取字幕:")
-            print(f"   python3 {os.path.basename(__file__)} extract {args.video} -o subtitle.srt")
+            print(f"   python3 {os.path.basename(__file__)} extract {video_path} -o subtitle.srt")
         else:
             print("\n❌ 未找到内嵌字幕轨道")
             print("\n📺 这通常意味着：")
             print("   1. 字幕是硬编码的（烧在画面上）")
             print("   2. 视频本身没有字幕")
             print("\n💡 如果字幕是硬编码的，使用OCR识别:")
-            print(f"   python3 {os.path.basename(__file__)} ocr {args.video}")
+            print(f"   python3 {os.path.basename(__file__)} ocr {video_path}")
             print("\n💡 提示：先用 ffplay 或播放器查看视频，确认是否有字幕")
     
     elif args.action == 'extract':
@@ -852,7 +978,7 @@ def main():
             print("❌ 请指定字幕文件: --subtitle subtitle.srt")
             return
         
-        frame_ext = FrameExtractor(args.video, args.subtitle)
+        frame_ext = FrameExtractor(video_path, args.subtitle)
         frame_ext.extract_frames(
             output_dir=args.output,
             quality=args.quality,
@@ -893,7 +1019,7 @@ def main():
         
         if subtitle_file and os.path.exists(subtitle_file):
             print("\n" + "="*50)
-            frame_ext = FrameExtractor(args.video, subtitle_file)
+            frame_ext = FrameExtractor(video_path, subtitle_file)
             frame_ext.extract_frames(
                 output_dir=args.output,
                 quality=args.quality,
